@@ -17,7 +17,7 @@ router.patch("/role/edit/:u_id", verifyToken, verifyRole("admin"), validateUUID(
 router.delete("/delete/user/:u_id", verifyToken, verifyRole("admin"), validateUUID("u_id"), adminController.deleteUser);
 router.get("/order", verifyToken, verifyRole("admin", "manager"), adminController.getAllOrders);
 router.get("/admin/couriers", verifyToken, verifyRole("admin", "manager"), adminController.getCouriers);
-router.patch("/admin/order/:o_id", verifyToken, verifyRole("admin", "manager"), validateOrderId("o_id"), validateUUID("courierId"), adminController.adminEditOrder);
+router.patch("/admin/order/:o_id", verifyToken, verifyRole("admin", "manager"), validateOrderId("o_id"), adminController.adminEditOrder);
 router.get("/admin/check-products", verifyToken, verifyRole("admin", "manager"), adminController.getCheckProducts);
 router.post("/admin/check-product/:p_id/accept", verifyToken, verifyRole("admin", "manager"), validateUUID("p_id"), adminController.acceptProduct);
 router.post("/admin/check-product/:p_id/reject", verifyToken, verifyRole("admin", "manager"), validateUUID("p_id"), adminController.rejectProduct);
