@@ -10,5 +10,6 @@ router.use(require("./adminRoutes"));
 router.use(require("./sellerRoutes"));
 router.use(require("./managerRoutes"));
 router.use(require("./deliveryRoutes"));
+router.use(require("./otpRoutes"));
 
 module.exports = router;

@@ -42,6 +42,10 @@ const createTables = async () => {
       path.join(__dirname, "pendingProduct.sql"),
       "utf8",
     );
+    const trustedDevices = fs.readFileSync(
+      path.join(__dirname, "trustedDevices.sql"),
+      "utf8",
+    );
     await pool.query(usersSql);
     await pool.query(sellersSql);
     await pool.query(productsSql);
@@ -53,6 +57,7 @@ const createTables = async () => {
     await pool.query(ordersSQL);
     await pool.query(orderProductSQL);
     await pool.query(cartSql);
+    await pool.query(trustedDevices);
   } catch (error) {
     console.error("❌ Error initializing database tables:", error.message);
   }
