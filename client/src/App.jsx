@@ -43,6 +43,9 @@ import ManagerCouriers from "./pages/managerDashboard/ManagerCouriers";
 // Delivery
 import Delivery from "./pages/deliveryDashboard/delivery";
 
+// Not Found
+import NotFound from "./pages/notFound/notFound";
+
 const loadCurrentUser = async () => {
   try {
     const res = await fetch(`${SERVER_URL}/api/user`, {
@@ -116,6 +119,9 @@ function App() {
 
         {/* Delivery */}
           <Route path="/employee" element={<Delivery />} />
+
+        {/* Not Found page */}
+          <Route path="*" element={<NotFound />} />
       </Routes>
     </HashRouter>
   );
