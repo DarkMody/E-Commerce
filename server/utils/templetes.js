@@ -1,4 +1,19 @@
-const otpLogin = (code) => {
+const escapeHtml = (val) =>
+  String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+const otpLogin = (
+  code,
+  {
+    device = "Unknown device",
+    ip = "Unknown",
+    time = new Date().toUTCString(),
+  } = {},
+) => {
   return `
   <!DOCTYPE html>
   <html lang="en">
@@ -50,17 +65,17 @@ const otpLogin = (code) => {
               
       <tr>
         <td style="padding:4px 0;font-size:13px;color:#6b6b66;width:96px;vertical-align:top;">Device</td>
-        <td style="padding:4px 0;font-size:13px;color:#111111;font-weight:600;vertical-align:top;">Chrome on Windows</td>
+        <td style="padding:4px 0;font-size:13px;color:#111111;font-weight:600;vertical-align:top;">${escapeHtml(device)}</td>
       </tr>
               
       <tr>
         <td style="padding:4px 0;font-size:13px;color:#6b6b66;width:96px;vertical-align:top;">IP address</td>
-        <td style="padding:4px 0;font-size:13px;color:#111111;font-weight:600;vertical-align:top;">197.55.12.34</td>
+        <td style="padding:4px 0;font-size:13px;color:#111111;font-weight:600;vertical-align:top;">${escapeHtml(ip)}</td>
       </tr>
               
       <tr>
         <td style="padding:4px 0;font-size:13px;color:#6b6b66;width:96px;vertical-align:top;">Time</td>
-        <td style="padding:4px 0;font-size:13px;color:#111111;font-weight:600;vertical-align:top;">Dec 12, 2026, 2:25 PM UTC</td>
+        <td style="padding:4px 0;font-size:13px;color:#111111;font-weight:600;vertical-align:top;">${escapeHtml(time)}</td>
       </tr>
             </table>
           </td></tr>

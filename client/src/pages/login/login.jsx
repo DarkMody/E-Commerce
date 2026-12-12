@@ -78,11 +78,18 @@ function Login() {
       const data = await res.json();
 
       if (data.status === "success") {
-        localStorage.setItem("userData", JSON.stringify(data.data));
-        window.loggedIn = true;
-        window.toast("success", "Welcome to DarkZon 🎉");
-        await migrateLocalCart();
-        navigate("/");
+        if (data.data) {
+          localStorage.setItem("userData", JSON.stringify(data.data));
+          window.loggedIn = true;
+          window.toast("success", "Welcome to DarkZon 🎉");
+          await migrateLocalCart();
+          navigate("/");
+        } else {
+          const pending = { email: email.trim(), purpose: "login" };
+          sessionStorage.setItem("otpPending", JSON.stringify(pending));
+          window.toast("success", data.message || "OTP Required");
+          navigate("/otp", { state: pending });
+        }
       } else {
         window.toast("error", data.message || "Login failed");
       }

@@ -13,12 +13,65 @@ const hashCode = (email, code) =>
     .update(`${email}:${code}`)
     .digest("hex");
 
-const generateOTP = async (email, purpose) => {
+const formatDevice = (ua = "") => {
+  if (!ua) return "Unknown device";
+  const browser = /Edg\//.test(ua)
+    ? "Edge"
+    : /OPR\/|Opera/.test(ua)
+      ? "Opera"
+      : /Chrome\//.test(ua)
+        ? "Chrome"
+        : /Firefox\//.test(ua)
+          ? "Firefox"
+          : /Safari\//.test(ua)
+            ? "Safari"
+            : "Browser";
+  const os = /Windows/.test(ua)
+    ? "Windows"
+    : /iPhone|iPad/.test(ua)
+      ? "iOS"
+      : /Mac OS X|Macintosh/.test(ua)
+        ? "macOS"
+        : /Android/.test(ua)
+          ? "Android"
+          : /Linux/.test(ua)
+            ? "Linux"
+            : "Unknown OS";
+  return `${browser} on ${os}`;
+};
+
+const formatIp = (req) => {
+  const raw =
+    req?.headers?.["x-forwarded-for"]?.split(",")[0]?.trim() ||
+    req?.ip ||
+    "Unknown";
+  return raw.replace(/^::ffff:/, "");
+};
+
+const formatTime = () =>
+  new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "UTC",
+    timeZoneName: "short",
+  }).format(new Date());
+
+const generateOTP = async (email, purpose, req = null) => {
   const key = `otp:${email}`;
   const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
   const subject = "OTP Code";
   const body =
-    purpose == "login" ? templetes.otpLogin(code) : templetes.otpRegister(code);
+    purpose == "login"
+      ? templetes.otpLogin(code, {
+          device: formatDevice(req?.headers?.["user-agent"]),
+          ip: formatIp(req),
+          time: formatTime(),
+        })
+      : templetes.otpRegister(code);
   sendMessage(email, subject, body);
   await redis
     .multi()

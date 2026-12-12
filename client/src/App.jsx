@@ -12,6 +12,7 @@ import Products from "./pages/products/products";
 import Product from "./pages/product/product";
 import Login from "./pages/login/login";
 import Register from "./pages/register/register";
+import Otp from "./pages/otp/otp";
 import Cart from "./pages/cart/cart";
 import Pay from "./pages/pay/pay";
 import Profile from "./pages/profile/profile";
@@ -82,6 +83,7 @@ function App() {
         <Route path="/product/:productId" element={<Product />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/otp" element={<Otp />} />
         <Route path="/cart" element={<Cart />} />
         <Route path="/cart/pay" element={<Pay />} />
         <Route path="/user/profile" element={<Profile />} />

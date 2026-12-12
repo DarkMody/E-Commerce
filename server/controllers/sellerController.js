@@ -38,7 +38,7 @@ const registerSeller = asyncWrapper(async (req, res, next) => {
       }),
       { EX: 15 * 60 },
     );
-    await otpUtils.generateOTP(email, "register");
+    await otpUtils.generateOTP(email, "register", req);
     return res.status(200).json({
       status: httpStatusText.SUCCESS,
       message: "OTP Required",

@@ -5,8 +5,6 @@ const pool = require("../config/db");
 const redis = require("../config/redis");
 const otpUtils = require("../utils/otp");
 const generateToken = require("../utils/generateToken");
-const sha256 = require("../utils/sha256");
-const crypto = require("crypto");
 
 const verify = asyncWrapper(async (req, res, next) => {
   const { otp, email, trustThisDevice, purpose } = req.body;
@@ -103,22 +101,7 @@ const verify = asyncWrapper(async (req, res, next) => {
     }
   }
 
-  // Trust Device Now
-  if (trustThisDevice) {
-    const rawTrustedToken = crypto.randomBytes(32).toString("hex");
-    await pool.query(
-      "INSERT INTO trusted_devices(user_id, token_hash, user_agent, ip, expires_at) VALUES($1, $2, $3, $4, $5)",
-      [
-        row.u_id,
-        sha256(rawTrustedToken),
-        req.headers["user-agent"],
-        req.ip,
-        new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-      ],
-    );
-  }
-
-  await generateToken(row, res);
+  await generateToken(row, res, { trustThisDevice, req });
   res.status(201).json({
     status: httpStatusText.SUCCESS,
     data: {
@@ -147,7 +130,7 @@ const resend = asyncWrapper(async (req, res, next) => {
       return next(error);
     }
   }
-  await otpUtils.generateOTP(email, purpose);
+  await otpUtils.generateOTP(email, purpose, req);
   res.json({ status: httpStatusText.SUCCESS, message: "OTP sent" });
 });
 
