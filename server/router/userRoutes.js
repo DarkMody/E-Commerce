@@ -1,6 +1,5 @@
 const router = require("express").Router();
 const verifyToken = require("../middlewares/verifyToken");
-const verifyRole = require("../middlewares/verifyRole");
 const imageValidating = require("../middlewares/imageChecking");
 const { validateUUID, validateEmail } = require("../middlewares/validations");
 const userController = require("../controllers/userController");

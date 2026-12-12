@@ -4,6 +4,9 @@ const asyncWrapper = require("../middlewares/asyncWrapper");
 const httpStatusText = require("../utils/httpStatusText");
 const appError = require("../utils/appError");
 const generateToken = require("../utils/generateToken");
+const otpUtils = require("../utils/otp");
+const redis = require("../config/redis");
+const sha256 = require("../utils/sha256");
 const multer = require("multer");
 const {
   memoryStorage,
@@ -32,22 +35,16 @@ const registerUser = asyncWrapper(async (req, res, next) => {
     email,
   ]);
   if (validate.rows.length === 0) {
-    const query =
-      "INSERT INTO users (name,email,password) values($1 ,$2 ,$3) RETURNING *";
     const hashed = await bcrypt.hash(password, 10);
-    const result = await pool.query(query, [name, email, hashed]);
-    const row = result.rows[0];
-    const token = await generateToken(row, res);
-    return res.status(201).json({
+    await redis.set(
+      `pending:register:${email}`,
+      JSON.stringify({ name, email, password: hashed }),
+      { EX: 15 * 60 },
+    );
+    await otpUtils.generateOTP(email, "register");
+    return res.status(200).json({
       status: httpStatusText.SUCCESS,
-      data: {
-        id: row.u_id,
-        name: row.name,
-        email: row.email,
-        role: row.role,
-        created_at: row.created_at,
-        image: row.image,
-      },
+      message: "OTP Required",
     });
   }
   const error = appError.create(
@@ -67,17 +64,35 @@ const login = asyncWrapper(async (req, res, next) => {
     const check = await bcrypt.compare(password, validate.rows[0].password);
     if (check) {
       const row = validate.rows[0];
-      const token = await generateToken(row, res);
-      return res.status(201).json({
+      const trustedToken = req.cookies.trustedToken;
+      if (trustedToken) {
+        const trustedDevices = await pool.query(
+          "SELECT * FROM trusted_devices WHERE token_hash = $1 AND expires_at > NOW()",
+          [sha256(trustedToken)],
+        );
+        if (trustedDevices.rows.length !== 0) {
+          await pool.query(
+            "UPDATE trusted_devices SET last_used_at = NOW() WHERE token_hash = $1",
+            [sha256(trustedToken)],
+          );
+          const token = await generateToken(row, res);
+          return res.status(200).json({
+            status: httpStatusText.SUCCESS,
+            data: {
+              id: row.u_id,
+              name: row.name,
+              email: row.email,
+              role: row.role,
+              created_at: row.created_at,
+              image: row.image,
+            },
+          });
+        }
+      }
+      otpUtils.generateOTP(email, "login");
+      return res.status(200).json({
         status: httpStatusText.SUCCESS,
-        data: {
-          id: row.u_id,
-          name: row.name,
-          email: row.email,
-          role: row.role,
-          created_at: row.created_at,
-          image: row.image,
-        },
+        message: "OTP Required",
       });
     } else {
       const error = appError.create(

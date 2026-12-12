@@ -12,10 +12,17 @@ module.exports = async (payLoad, res) => {
     },
     process.env.JWT_SECRET,
     {
-      expiresIn: "1h",
+      expiresIn: "15m",
     },
   );
   const refreshToken = await jwt.sign(
+    { id: payLoad.u_id },
+    process.env.JWT_SECRET,
+    {
+      expiresIn: "30d",
+    },
+  );
+  const trustedToken = await jwt.sign(
     { id: payLoad.u_id },
     process.env.JWT_SECRET,
     {
@@ -32,6 +39,12 @@ module.exports = async (payLoad, res) => {
     maxAge: 60 * 60 * 1000,
   });
   res.cookie("refreshToken", refreshToken, {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: isProduction ? "none" : "lax",
+    maxAge: 30 * 24 * 60 * 60 * 1000,
+  });
+  res.cookie("trustedToken", trustedToken, {
     httpOnly: true,
     secure: isProduction,
     sameSite: isProduction ? "none" : "lax",

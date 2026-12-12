@@ -76,6 +76,13 @@ const stats = make({
   message: "Too many requests. Please slow down.",
 });
 
+const OTP = make({
+  windowMs: 15 * MINUTE,
+  limit: 10,
+  keyGenerator: byIp,
+  message: "Too many failed tries. Try again after 15 min",
+});
+
 module.exports = {
   general,
   login,
@@ -84,4 +91,5 @@ module.exports = {
   makeOrder,
   uploads,
   stats,
+  OTP,
 };

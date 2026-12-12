@@ -3,7 +3,8 @@ const bcrypt = require("bcryptjs");
 const asyncWrapper = require("../middlewares/asyncWrapper");
 const httpStatusText = require("../utils/httpStatusText");
 const appError = require("../utils/appError");
-const generateToken = require("../utils/generateToken");
+const redis = require("../config/redis");
+const otpUtils = require("../utils/otp");
 
 const LOW_STOCK = 5;
 const MAX_RANGE_DAYS = 366;
@@ -15,7 +16,8 @@ const toPage = (value) => Math.max(1, parseInt(value, 10) || 1);
 const round2 = (n) => Math.round(n * 100) / 100;
 
 // What the customer paid for one line (the saved price, or the product's price for old rows)
-const LINE_PRICE = "ROUND(p.price * (1 - COALESCE(op.discount, p.discount, 0)::numeric / 100), 2)";
+const LINE_PRICE =
+  "ROUND(p.price * (1 - COALESCE(op.discount, p.discount, 0)::numeric / 100), 2)";
 
 const registerSeller = asyncWrapper(async (req, res, next) => {
   const { name, email, password, store_name, store_location } = req.body;
@@ -23,38 +25,24 @@ const registerSeller = asyncWrapper(async (req, res, next) => {
     email,
   ]);
   if (validate.rows.length === 0) {
-    const query =
-      "INSERT INTO users (name ,email ,password ,role) values($1 ,$2 ,$3 ,$4) RETURNING *";
-    const sellerQuery =
-      "INSERT INTO sellers (user_id ,store_name ,store_location) values($1 ,$2 ,$3) RETURNING *";
-
     const hashed = await bcrypt.hash(password, 10);
-    // Wrap both inserts in a transaction
-    const client = await pool.connect();
-    try {
-      await client.query("BEGIN");
-      const result = await client.query(query, [name, email, hashed, "seller"]);
-      const row = result.rows[0];
-      await client.query(sellerQuery, [row.u_id, store_name, store_location]);
-      await client.query("COMMIT");
-      await generateToken(row, res);
-      return res.status(201).json({
-        status: httpStatusText.SUCCESS,
-        data: {
-          id: row.u_id,
-          name: row.name,
-          email: row.email,
-          role: row.role,
-          created_at: row.created_at,
-          image: row.image,
-        },
-      });
-    } catch (err) {
-      await client.query("ROLLBACK");
-      return next(err);
-    } finally {
-      client.release();
-    }
+    await redis.set(
+      `pending:register:${email}`,
+      JSON.stringify({
+        name,
+        email,
+        password: hashed,
+        role: "seller",
+        store_name,
+        store_location,
+      }),
+      { EX: 15 * 60 },
+    );
+    await otpUtils.generateOTP(email, "register");
+    return res.status(200).json({
+      status: httpStatusText.SUCCESS,
+      message: "OTP Required",
+    });
   }
   return fail(next, "Email Already Exists", 409);
 });
@@ -181,11 +169,6 @@ const getStats = asyncWrapper(async (req, res, next) => {
   });
 });
 
-/* =====================================================================
-   GET /api/seller/orders?page=&search=&status=
-   The orders that contain this seller's products, with ONLY their lines and subtotal.
-   No customer details (name, phone, address).
-   ===================================================================== */
 const getOrders = asyncWrapper(async (req, res, next) => {
   const sellerId = req.currentUser.id;
   const page = toPage(req.query.page);

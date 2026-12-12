@@ -6,8 +6,8 @@ const generateToken = require("../utils/generateToken");
 const pool = require("../config/db");
 
 async function verifyToken(req, res, next) {
-  const accessToken = req.cookies.accessToken;
-  const refreshToken = req.cookies.refreshToken;
+  const accessToken = req.cookies?.accessToken;
+  const refreshToken = req.cookies?.refreshToken;
   if (!accessToken && !refreshToken) {
     const error = appError.create("Please login", 401, httpStatusText.FAIL);
     return next(error);
@@ -29,9 +29,13 @@ async function verifyToken(req, res, next) {
     }
   }
 
+  if (!refreshToken) {
+    const error = appError.create("Please login", 401, httpStatusText.FAIL);
+    return next(error);
+  }
   try {
-    const id = jwt.decode(refreshToken).id;
-    console.log(id);
+    const verify = jwt.verify(refreshToken, process.env.JWT_SECRET);
+    const id = verify.id;
     const data = await pool.query(
       "select u_id,name,email,role,created_at,image from users where u_id = $1",
       [id],

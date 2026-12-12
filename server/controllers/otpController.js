@@ -1,0 +1,157 @@
+const asyncWrapper = require("../middlewares/asyncWrapper");
+const httpStatusText = require("../utils/httpStatusText");
+const appError = require("../utils/appError");
+const pool = require("../config/db");
+const redis = require("../config/redis");
+const otpUtils = require("../utils/otp");
+const generateToken = require("../utils/generateToken");
+const sha256 = require("../utils/sha256");
+const crypto = require("crypto");
+
+const verify = asyncWrapper(async (req, res, next) => {
+  const { otp, email, trustThisDevice, purpose } = req.body;
+  const key = `otp:${email}`;
+  const data = await redis.HGETALL(key);
+  if (!data || !data.hash) {
+    const error = appError.create("OTP Expired", 400, httpStatusText.FAIL);
+    return next(error);
+  }
+  const attempts = parseInt(data.attempts, 10);
+  if (attempts >= otpUtils.MAX_ATTEMPTS) {
+    const error = appError.create(
+      "Too many attempts. Please try again later.",
+      429,
+      httpStatusText.FAIL,
+    );
+    return next(error);
+  }
+  const hash = otpUtils.hashCode(email, otp);
+  if (hash !== data.hash) {
+    await redis.HINCRBY(key, "attempts", 1);
+    const error = appError.create("Invalid OTP", 400, httpStatusText.FAIL);
+    return next(error);
+  }
+
+  const pendingKey = `pending:register:${email}`;
+  const pendingRaw = await redis.get(pendingKey);
+  let row;
+
+  if (pendingRaw) {
+    const {
+      name,
+      email: pendingEmail,
+      password,
+      role,
+      store_name,
+      store_location,
+    } = JSON.parse(pendingRaw);
+    try {
+      if (role === "seller") {
+        const client = await pool.connect();
+        try {
+          await client.query("BEGIN");
+          const result = await client.query(
+            "INSERT INTO users (name, email, password, role) VALUES ($1, $2, $3, $4) RETURNING *",
+            [name, pendingEmail, password, "seller"],
+          );
+          row = result.rows[0];
+          await client.query(
+            "INSERT INTO sellers (user_id, store_name, store_location) VALUES ($1, $2, $3)",
+            [row.u_id, store_name, store_location],
+          );
+          await client.query("COMMIT");
+        } catch (txErr) {
+          await client.query("ROLLBACK");
+          throw txErr;
+        } finally {
+          client.release();
+        }
+      } else {
+        const result = await pool.query(
+          "INSERT INTO users (name, email, password) VALUES ($1, $2, $3) RETURNING *",
+          [name, pendingEmail, password],
+        );
+        row = result.rows[0];
+      }
+    } catch (err) {
+      if (err.code === "23505") {
+        await redis.del([key, pendingKey]);
+        return next(
+          appError.create("Email Already Exists", 409, httpStatusText.FAIL),
+        );
+      }
+      throw err;
+    }
+    await redis.del([key, pendingKey]);
+  } else {
+    if (purpose === "register") {
+      return next(
+        appError.create(
+          "Registration session expired. Please register again.",
+          400,
+          httpStatusText.FAIL,
+        ),
+      );
+    }
+    await redis.del(key);
+    const user = await pool.query("SELECT * FROM users WHERE email = $1", [
+      email,
+    ]);
+    row = user.rows[0];
+    if (!row) {
+      return next(appError.create("Email not found", 404, httpStatusText.FAIL));
+    }
+  }
+
+  // Trust Device Now
+  if (trustThisDevice) {
+    const rawTrustedToken = crypto.randomBytes(32).toString("hex");
+    await pool.query(
+      "INSERT INTO trusted_devices(user_id, token_hash, user_agent, ip, expires_at) VALUES($1, $2, $3, $4, $5)",
+      [
+        row.u_id,
+        sha256(rawTrustedToken),
+        req.headers["user-agent"],
+        req.ip,
+        new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      ],
+    );
+  }
+
+  await generateToken(row, res);
+  res.status(201).json({
+    status: httpStatusText.SUCCESS,
+    data: {
+      id: row.u_id,
+      name: row.name,
+      email: row.email,
+      role: row.role,
+      created_at: row.created_at,
+      image: row.image,
+    },
+  });
+});
+
+const resend = asyncWrapper(async (req, res, next) => {
+  const { email, purpose } = req.body;
+  const key = `otp:${email}:cd`;
+  const data = await redis.get(key);
+  if (data) {
+    const ttl = await redis.ttl(key);
+    if (ttl > 0) {
+      const error = appError.create(
+        `Please wait ${ttl} seconds before requesting a new code.`,
+        429,
+        httpStatusText.FAIL,
+      );
+      return next(error);
+    }
+  }
+  await otpUtils.generateOTP(email, purpose);
+  res.json({ status: httpStatusText.SUCCESS, message: "OTP sent" });
+});
+
+module.exports = {
+  verify,
+  resend,
+};
