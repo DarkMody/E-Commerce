@@ -15,16 +15,13 @@ const transporter = nodemailer.createTransport({
 
 const sendMessage = async (userEmail, subject, body) => {
   try {
-    // await transporter.verify();
-    const info = await transporter.sendMail({
+    await transporter.sendMail({
       from: `"DarkZon" <${process.env.SMTP_USER}>`,
       to: userEmail,
       subject,
       text: body,
       html: `<p>${body}</p>`,
     });
-
-    console.log("Message sent:", info.messageId);
   } catch (err) {
     console.error("Failed to send email:", err);
   }

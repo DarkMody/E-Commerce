@@ -118,7 +118,7 @@ const login = asyncWrapper(async (req, res, next) => {
 const logout = asyncWrapper(async (req, res, next) => {
   res.clearCookie("accessToken", cookieOptions);
   res.clearCookie("refreshToken", cookieOptions);
-  res.clearCookie("trustedToken", cookieOptions);
+  // res.clearCookie("trustedToken", cookieOptions);
   res.json({ status: httpStatusText.SUCCESS, message: "Logged out" });
 });
 

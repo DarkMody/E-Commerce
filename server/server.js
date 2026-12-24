@@ -8,7 +8,6 @@ const path = require("path");
 const port = process.env.PORT || 5000;
 const createTables = require("./data/createTables");
 const cookieParser = require("cookie-parser");
-const sendMessage = require("./utils/smtp");
 
 app.use(cookieParser());
 app.use(
@@ -17,6 +16,7 @@ app.use(
     credentials: true, // allows cookies to be sent cross-origin
   }),
 );
+app.set("trust proxy", 1);
 
 // For handling images
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
