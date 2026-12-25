@@ -214,7 +214,6 @@ export default function Delivery() {
               const address = order.location
                 ? `${parseLocation(order.location).lat},${parseLocation(order.location).lng}`
                 : "";
-              console.log(address);
               const cash = String(order.method).toLowerCase() === "cash";
               return (
                 <OrderCard

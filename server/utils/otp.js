@@ -60,18 +60,22 @@ const formatTime = () =>
     timeZoneName: "short",
   }).format(new Date());
 
+const otpBodyStrategy = {
+  login: (code, { device, ip, time }) =>
+    templetes.otpLogin(code, { device, ip, time }),
+  register: (code) => templetes.otpRegister(code),
+  unlinkDevice: (code) => templetes.otpRegister(code), //Temporary
+};
+
 const generateOTP = async (email, purpose, req = null) => {
   const key = `otp:${email}`;
   const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
   const subject = "OTP Code";
-  const body =
-    purpose == "login"
-      ? templetes.otpLogin(code, {
-          device: formatDevice(req?.headers?.["user-agent"]),
-          ip: formatIp(req),
-          time: formatTime(),
-        })
-      : templetes.otpRegister(code);
+  const body = otpBodyStrategy[purpose]?.(code, {
+    device: formatDevice(req?.headers?.["user-agent"]),
+    ip: formatIp(req),
+    time: formatTime(),
+  }); // || templetes.otpRegister(code);
   sendMessage(email, subject, body);
   await redis
     .multi()

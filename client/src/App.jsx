@@ -16,6 +16,7 @@ import Otp from "./pages/otp/otp";
 import Cart from "./pages/cart/cart";
 import Pay from "./pages/pay/pay";
 import Profile from "./pages/profile/profile";
+import LinkedDevices from "./pages/linkedDevices/linkedDevices";
 import History from "./pages/history/history";
 import HistoryOrder from "./pages/historyOrder/historyOrder";
 import Contact from "./pages/contact/contact";
@@ -87,6 +88,7 @@ function App() {
         <Route path="/cart" element={<Cart />} />
         <Route path="/cart/pay" element={<Pay />} />
         <Route path="/user/profile" element={<Profile />} />
+        <Route path="/user/profile/devices" element={<LinkedDevices />} />
         <Route path="/history" element={<History />} />
         <Route path="/history/:o_id" element={<HistoryOrder />} />
         <Route path="/contact" element={<Contact />} />
@@ -117,7 +119,7 @@ function App() {
         </Route>
 
         {/* Delivery */}
-          <Route path="/employee" element={<Delivery />} />
+        <Route path="/employee" element={<Delivery />} />
       </Routes>
     </HashRouter>
   );

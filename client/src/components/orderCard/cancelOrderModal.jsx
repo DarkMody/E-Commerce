@@ -9,7 +9,6 @@ function CancelOrderModal({ order, onClose, onCancelled, note }) {
   const handleCancel = async () => {
     setSaving(true);
     try {
-      console.log(localStorage.getItem("userData"));
       const res =
         JSON.parse(localStorage.getItem("userData")).role == "customer"
           ? await fetch(`${SERVER_URL}/api/order/${order.o_id}`, {

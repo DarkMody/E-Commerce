@@ -2,13 +2,22 @@ const asyncWrapper = require("../middlewares/asyncWrapper");
 const httpStatusText = require("../utils/httpStatusText");
 const appError = require("../utils/appError");
 const pool = require("../config/db");
-const redis = require("../config/redis");
+const jwt = require("jsonwebtoken");
+const sha256 = require("../utils/sha256");
+const otpUtils = require("../utils/otp");
 
 const getLinkedDevices = asyncWrapper(async (req, res, next) => {
   const userId = req.currentUser.id;
+  let trustedToken = req.cookies?.trustedToken;
+  trustedToken = jwt.verify(trustedToken, process.env.JWT_SECRET);
+  const currentHash = trustedToken ? sha256(trustedToken.token) : null;
+
   const devices = await pool.query(
-    "SELECT user_agent, ip, expires_at, last_used_at FROM trusted_devices WHERE user_id = $1",
-    [userId],
+    `SELECT id, user_agent, ip, expires_at, last_used_at, COALESCE(token_hash = $2, false) AS is_current
+      FROM trusted_devices
+      WHERE user_id = $1 AND expires_at > NOW()
+      ORDER BY is_current DESC, last_used_at DESC`,
+    [userId, currentHash],
   );
   res.json({
     status: httpStatusText.SUCCESS,
@@ -17,24 +26,11 @@ const getLinkedDevices = asyncWrapper(async (req, res, next) => {
 });
 
 const unlinkDevice = asyncWrapper(async (req, res, next) => {
-  const userId = req.currentUser.id;
-  const { user_agent } = req.body;
-  const result = await pool.query(
-    "DELETE FROM trusted_devices WHERE user_id = $1 AND user_agent = $2 RETURNING *",
-    [userId, user_agent],
-  );
-  if (result.rowCount === 0) {
-    return next(
-      appError.create(
-        "Device not found or already unlinked",
-        404,
-        httpStatusText.FAIL,
-      ),
-    );
-  }
-  res.json({
+  const email = req.currentUser.email;
+  await otpUtils.generateOTP(email, "unlinkDevice");
+  return res.status(200).json({
     status: httpStatusText.SUCCESS,
-    message: "Device unlinked successfully",
+    message: "OTP Required",
   });
 });
 

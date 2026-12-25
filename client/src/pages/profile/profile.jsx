@@ -413,6 +413,12 @@ function Profile() {
           </Button>
           <Button
             variant="outline"
+            onClick={() => navigate("/user/profile/devices")}
+          >
+            Linked devices
+          </Button>
+          <Button
+            variant="outline"
             className="profile-delete"
             onClick={() => setModal("delete")}
           >
