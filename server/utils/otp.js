@@ -83,7 +83,7 @@ const generateOTP = async (email, purpose, req = null) => {
     ip: formatIp(req),
     time: formatTime(),
   }); // || templetes.otpRegister(code);
-  sendMessage(email, subject, body);
+  await sendMessage(email, subject, body);
   await redis
     .multi()
     .HSET(key, { hash: hashCode(email, code), attempts: 0 })
