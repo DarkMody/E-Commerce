@@ -1,5 +1,4 @@
 const jwt = require("jsonwebtoken");
-const axios = require("axios");
 const appError = require("../utils/appError");
 const httpStatusText = require("../utils/httpStatusText");
 const generateToken = require("../utils/generateToken");
@@ -8,8 +7,34 @@ const pool = require("../config/db");
 async function verifyToken(req, res, next) {
   const accessToken = req.cookies?.accessToken;
   const refreshToken = req.cookies?.refreshToken;
+  const trustedToken = req.cookies?.trustedToken;
   if (!accessToken && !refreshToken) {
     const error = appError.create("Please login", 401, httpStatusText.FAIL);
+    return next(error);
+  }
+  try {
+    if (trustedToken) {
+      const decodedTrustedToken = jwt.verify(
+        trustedToken,
+        process.env.JWT_SECRET,
+        { ignoreExpiration: true },
+      );
+      const tokenHash = require("../utils/sha256")(decodedTrustedToken.token);
+      const blockedToken = await pool.query(
+        "SELECT * FROM blocked_tokens WHERE token_hash = $1",
+        [tokenHash],
+      );
+      if (blockedToken.rows.length > 0) {
+        const error = appError.create(
+          "The owner of the account blocked this device. Please login again.",
+          403,
+          httpStatusText.FAIL,
+        );
+        return next(error);
+      }
+    } else throw new Error("No trusted token found plz login");
+  } catch (err) {
+    const error = appError.create(err.message, 401, httpStatusText.FAIL);
     return next(error);
   }
   if (accessToken) {

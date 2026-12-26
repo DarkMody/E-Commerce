@@ -4,6 +4,8 @@ import AddressPicker from "../../components/addressPicker/addressPicker";
 import ThemeToggle from "../../theme/ThemeToggle";
 import Input from "../../components/input/input";
 import Button from "../../components/button/button";
+import Modal from "../../components/modal/modal";
+import OtpForm from "../../components/otpForm/OtpForm";
 import { SERVER_URL } from "../../config";
 import "./pay.css";
 
@@ -112,10 +114,61 @@ function Pay() {
   const showPasswordError = passwordTouched && !passwordValid;
   const showConfirmError = confirmTouched && !confirmValid;
 
+  const [otpOpen, setOtpOpen] = useState(false);
+  const [otpVerifying, setOtpVerifying] = useState(false);
+
   const isGuest = user === null;
   const accountValid = user
     ? true
     : isGuest && emailValid && passwordValid && confirmValid;
+
+  const submitOrder = async () => {
+    const res = await fetch(`${SERVER_URL}/api/order`, {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        location: address,
+        phoneNumber: phone,
+        method,
+      }),
+    });
+    const data = await res.json();
+
+    if (data.status === "success") {
+      window.toast("success", "Order placed successfully!");
+      navigate("/history");
+    } else {
+      window.toast(data.status, data.message || "Could not place order.");
+    }
+  };
+
+  const finishGuestAuth = async (userData) => {
+    if (userData) {
+      localStorage.setItem("userData", JSON.stringify(userData));
+      window.loggedIn = true;
+    }
+
+    // Migrate localCart products to the newly registered user's cart
+    const localCart = JSON.parse(localStorage.getItem("localCart") || "[]");
+    if (localCart.length > 0) {
+      await Promise.all(
+        localCart.map((item) =>
+          fetch(`${SERVER_URL}/api/cart/${item.productId}`, {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ quantity: item.quantity }),
+          }).catch(() => null),
+        ),
+      );
+    }
+    localStorage.removeItem("localCart");
+
+    await submitOrder();
+  };
 
   const placeOrder = async () => {
     setPlacing(true);
@@ -129,60 +182,26 @@ function Pay() {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            name: email.split("@")[0],
-            email,
+            name: email.trim().split("@")[0],
+            email: email.trim(),
             password,
           }),
         });
         const ans = await newUser.json();
         if (ans.status === "success") {
-          localStorage.setItem("userData", JSON.stringify(ans.data));
-          window.loggedIn = true;
-
-          // Migrate localCart products to the newly registered user's cart
-          const localCart = JSON.parse(
-            localStorage.getItem("localCart") || "[]",
-          );
-          if (localCart.length > 0) {
-            await Promise.all(
-              localCart.map((item) =>
-                fetch(`${SERVER_URL}/api/cart/${item.productId}`, {
-                  method: "POST",
-                  credentials: "include",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ quantity: item.quantity }),
-                }).catch(() => null),
-              ),
-            );
+          if (ans.data) {
+            await finishGuestAuth(ans.data);
+          } else {
+            window.toast("success", "Verification code sent to your email");
+            setOtpOpen(true);
           }
-          localStorage.removeItem("localCart");
         } else {
           window.toast(ans.status, ans.message || "Registration failed.");
-          return;
         }
+        return;
       }
 
-      // Place the order
-      const res = await fetch(`${SERVER_URL}/api/order`, {
-        method: "POST",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          location: address,
-          phoneNumber: phone,
-          method,
-        }),
-      });
-      const data = await res.json();
-
-      if (data.status === "success") {
-        window.toast("success", "Order placed successfully!");
-        navigate("/history");
-      } else {
-        window.toast(data.status, data.message || "Could not place order.");
-      }
+      await submitOrder();
     } catch {
       window.toast("error", "Network error. Please try again.");
     } finally {
@@ -453,6 +472,58 @@ function Pay() {
           </div>
         </div>
       </main>
+
+      {otpOpen && (
+        <Modal
+          title="Verify OTP"
+          onClose={() => setOtpOpen(false)}
+          closeDisabled={otpVerifying || placing}
+          size="sm"
+          footer={
+            <>
+              <Button
+                variant="outline"
+                onClick={() => setOtpOpen(false)}
+                disabled={otpVerifying || placing}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                form="checkout-otp-form"
+                loading={otpVerifying || placing}
+              >
+                Verify &amp; Place Order
+              </Button>
+            </>
+          }
+        >
+          <OtpForm
+            formId="checkout-otp-form"
+            email={email.trim()}
+            purpose="register"
+            showSubmitButton={false}
+            onLoadingChange={setOtpVerifying}
+            checkboxLabel="Trust this device for 30 days"
+            checkboxName="trustThisDevice"
+            description={
+              <>
+                Enter the 6-digit code sent to <strong>{email.trim()}</strong>{" "}
+                to create your account and place your order.
+              </>
+            }
+            onSuccess={async (data) => {
+              setOtpOpen(false);
+              setPlacing(true);
+              try {
+                await finishGuestAuth(data.data);
+              } finally {
+                setPlacing(false);
+              }
+            }}
+          />
+        </Modal>
+      )}
     </div>
   );
 }

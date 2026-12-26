@@ -257,15 +257,15 @@ const changePassword = asyncWrapper(async (req, res, next) => {
         return next(error);
       }
       const hashed = await bcrypt.hash(newPassword, 10);
-      const result = await pool.query(
-        `UPDATE users SET password = $1 WHERE u_id = $2 RETURNING *`,
-        [hashed, req.currentUser.id],
+      await redis.set(
+        `pending:password:${user.rows[0].email}`,
+        JSON.stringify({ userId: req.currentUser.id, password: hashed }),
+        { EX: 15 * 60 },
       );
-      const row = result.rows[0];
-      await generateToken(row, res);
+      await otpUtils.generateOTP(user.rows[0].email, "changePassword", req);
       return res.status(200).json({
         status: httpStatusText.SUCCESS,
-        message: "Password updated successfully",
+        message: "OTP Required",
       });
     } else {
       const error = appError.create(
@@ -280,6 +280,56 @@ const changePassword = asyncWrapper(async (req, res, next) => {
   return next(error);
 });
 
+const forgotPassword = asyncWrapper(async (req, res, next) => {
+  const { email } = req.body;
+  const user = await pool.query("SELECT 1 FROM users WHERE email = $1", [email]);
+  if (user.rows.length === 0) {
+    return next(appError.create("Email not found", 404, httpStatusText.FAIL));
+  }
+  await otpUtils.generateOTP(email, "forgotPassword", req);
+  return res.status(200).json({
+    status: httpStatusText.SUCCESS,
+    message: "OTP Required",
+  });
+});
+
+const resetPassword = asyncWrapper(async (req, res, next) => {
+  const { email, resetToken, newPassword } = req.body;
+  if (!resetToken || !newPassword || String(newPassword).length < 5) {
+    return next(
+      appError.create(
+        "Valid reset token and password (min 5 characters) are required",
+        400,
+        httpStatusText.FAIL,
+      ),
+    );
+  }
+  const resetKey = `reset:password:${email}`;
+  const storedHash = await redis.get(resetKey);
+  if (!storedHash || storedHash !== sha256(resetToken)) {
+    return next(
+      appError.create(
+        "Reset session expired or invalid. Please try again.",
+        400,
+        httpStatusText.FAIL,
+      ),
+    );
+  }
+  const hashed = await bcrypt.hash(newPassword, 10);
+  const result = await pool.query(
+    "UPDATE users SET password = $1 WHERE email = $2",
+    [hashed, email],
+  );
+  if (result.rowCount === 0) {
+    return next(appError.create("Email not found", 404, httpStatusText.FAIL));
+  }
+  await redis.del(resetKey);
+  return res.status(200).json({
+    status: httpStatusText.SUCCESS,
+    message: "Password reset successfully",
+  });
+});
+
 module.exports = {
   getUser,
   registerUser,
@@ -288,4 +338,6 @@ module.exports = {
   deleteUser,
   editUser,
   changePassword,
+  forgotPassword,
+  resetPassword,
 };

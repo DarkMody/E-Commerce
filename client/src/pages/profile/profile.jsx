@@ -5,6 +5,7 @@ import Footer from "../../components/footer/footer";
 import Button from "../../components/button/button";
 import Input from "../../components/input/input";
 import Modal from "../../components/modal/modal";
+import OtpForm from "../../components/otpForm/OtpForm";
 import { Skeleton } from "../../components/loading";
 import { SERVER_URL } from "../../config";
 import "./profile.css";
@@ -155,11 +156,21 @@ function EditProfileModal({ user, onClose, onSaved }) {
 
 /* ---------- Change password dialog ---------- */
 function PasswordModal({ onClose }) {
+  const navigate = useNavigate();
+  const [step, setStep] = useState("form");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [touched, setTouched] = useState({});
   const [saving, setSaving] = useState(false);
+
+  const email = (() => {
+    try {
+      return JSON.parse(localStorage.getItem("userData") || "{}")?.email || "";
+    } catch {
+      return "";
+    }
+  })();
 
   const errors = {};
   if (!currentPassword) errors.current = "Enter your current password";
@@ -188,8 +199,17 @@ function PasswordModal({ onClose }) {
         body: JSON.stringify({ currentPassword, newPassword }),
       });
       const data = await res.json();
-      if (data.status === "success") onClose();
-      window.toast(data.status, data.message);
+      if (res.ok && data.status === "success") {
+        if (data.message === "OTP Required") {
+          setStep("otp");
+          window.toast("success", "Verification code sent to your email");
+        } else {
+          window.toast(data.status, data.message);
+          onClose();
+        }
+      } else {
+        window.toast(data.status || "error", data.message);
+      }
     } catch {
       window.toast("error", "Network error. Please try again.");
     } finally {
@@ -199,64 +219,104 @@ function PasswordModal({ onClose }) {
 
   return (
     <Modal
-      title="Change password"
+      title={step === "otp" ? "Verify OTP" : "Change password"}
       onClose={onClose}
       closeDisabled={saving}
       footer={
-        <>
-          <Button variant="outline" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button type="submit" form="change-password-form" loading={saving}>
-            Update password
-          </Button>
-        </>
+        step === "otp" ? (
+          <>
+            <Button variant="outline" onClick={onClose} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="submit" form="change-password-otp-form" loading={saving}>
+              Verify &amp; Update
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="outline" onClick={onClose} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="submit" form="change-password-form" loading={saving}>
+              Update password
+            </Button>
+          </>
+        )
       }
     >
-      <form
-        id="change-password-form"
-        className="d-flex flex-column gap-4"
-        onSubmit={handleSubmitPassword}
-        noValidate
-      >
-        <Input
-          label="Current password"
-          type="password"
-          name="currentPassword"
-          autoComplete="current-password"
-          value={currentPassword}
-          onChange={(e) => setCurrentPassword(e.target.value)}
-          onBlur={touch("current")}
-          error={touched.current ? errors.current : undefined}
-          required
-          disabled={saving}
+      {step === "otp" ? (
+        <OtpForm
+          formId="change-password-otp-form"
+          email={email}
+          purpose="changePassword"
+          showSubmitButton={false}
+          onLoadingChange={setSaving}
+          checkboxLabel="Log out and unlink all devices"
+          checkboxName="unlinkAllDevices"
+          description={
+            <>
+              Enter the 6-digit code sent to <strong>{email}</strong> to confirm
+              changing your password.
+            </>
+          }
+          onSuccess={(data, { checked }) => {
+            window.toast(data.status, data.message);
+            if (data.loggedOut || checked) {
+              localStorage.setItem("userData", JSON.stringify({}));
+              window.loggedIn = false;
+              onClose();
+              navigate("/");
+            } else {
+              onClose();
+            }
+          }}
         />
-        <Input
-          label="New password"
-          type="password"
-          name="newPassword"
-          autoComplete="new-password"
-          helperText="At least 5 characters"
-          value={newPassword}
-          onChange={(e) => setNewPassword(e.target.value)}
-          onBlur={touch("new")}
-          error={touched.new ? errors.new : undefined}
-          required
-          disabled={saving}
-        />
-        <Input
-          label="Confirm new password"
-          type="password"
-          name="confirmPassword"
-          autoComplete="new-password"
-          value={confirmPassword}
-          onChange={(e) => setConfirmPassword(e.target.value)}
-          onBlur={touch("confirm")}
-          error={touched.confirm ? errors.confirm : undefined}
-          required
-          disabled={saving}
-        />
-      </form>
+      ) : (
+        <form
+          id="change-password-form"
+          className="d-flex flex-column gap-4"
+          onSubmit={handleSubmitPassword}
+          noValidate
+        >
+          <Input
+            label="Current password"
+            type="password"
+            name="currentPassword"
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            onBlur={touch("current")}
+            error={touched.current ? errors.current : undefined}
+            required
+            disabled={saving}
+          />
+          <Input
+            label="New password"
+            type="password"
+            name="newPassword"
+            autoComplete="new-password"
+            helperText="At least 5 characters"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            onBlur={touch("new")}
+            error={touched.new ? errors.new : undefined}
+            required
+            disabled={saving}
+          />
+          <Input
+            label="Confirm new password"
+            type="password"
+            name="confirmPassword"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            onBlur={touch("confirm")}
+            error={touched.confirm ? errors.confirm : undefined}
+            required
+            disabled={saving}
+          />
+        </form>
+      )}
     </Modal>
   );
 }

@@ -5,9 +5,11 @@ const pool = require("../config/db");
 const redis = require("../config/redis");
 const otpUtils = require("../utils/otp");
 const generateToken = require("../utils/generateToken");
+const crypto = require("crypto");
+const sha256 = require("../utils/sha256");
 
 const afterOtpStrategies = {
-  login: async (email, res, { trustThisDevice, req }) => {
+  login: async (email, res, next, { trustThisDevice, req }) => {
     const user = await pool.query("SELECT * FROM users WHERE email = $1", [
       email,
     ]);
@@ -28,7 +30,7 @@ const afterOtpStrategies = {
       },
     };
   },
-  register: async (email, res, { trustThisDevice, req }) => {
+  register: async (email, res, next, { trustThisDevice, req }) => {
     const pendingKey = `pending:register:${email}`;
     const pendingRaw = await redis.get(pendingKey);
     if (!pendingRaw) {
@@ -100,7 +102,7 @@ const afterOtpStrategies = {
       },
     };
   },
-  unlinkDevice: async (email, res, { trustThisDevice, req }) => {
+  unlinkDevice: async (email, res, next, { trustThisDevice, req }) => {
     const { d_id } = req.body;
     const result = await pool.query(
       "DELETE FROM trusted_devices WHERE id = $1 RETURNING token_hash",
@@ -115,12 +117,21 @@ const afterOtpStrategies = {
         ),
       );
     }
+    await pool.query("INSERT INTO blocked_tokens (token_hash) VALUES ($1)", [
+      result.rows[0].token_hash,
+    ]);
     return {
       message: "Device unlinked successfully",
     };
   },
-  unlinkAllDevices: async (email, res, { trustThisDevice, req }) => {
-    const userId = req.currentUser.id;
+  unlinkAllDevices: async (email, res, next, { trustThisDevice, req }) => {
+    const user = await pool.query("SELECT u_id FROM users WHERE email = $1", [
+      email,
+    ]);
+    if (user.rows.length === 0) {
+      return next(appError.create("User not found", 404, httpStatusText.FAIL));
+    }
+    const userId = user.rows[0].u_id;
     const result = await pool.query(
       "DELETE FROM trusted_devices WHERE user_id = $1 RETURNING *",
       [userId],
@@ -130,8 +141,82 @@ const afterOtpStrategies = {
         appError.create("No linked devices found", 404, httpStatusText.FAIL),
       );
     }
+    const blockAllTokens = result.rows.map((device) =>
+      pool.query("INSERT INTO blocked_tokens (token_hash) VALUES ($1)", [
+        device.token_hash,
+      ]),
+    );
+    await Promise.all(blockAllTokens);
     return {
       message: "All devices unlinked successfully",
+    };
+  },
+  changePassword: async (email, res, next, { trustThisDevice = null, req }) => {
+    const pendingKey = `pending:password:${email}`;
+    const pendingRaw = await redis.get(pendingKey);
+    if (!pendingRaw) {
+      return next(
+        appError.create(
+          "Password change session expired. Please try again.",
+          400,
+          httpStatusText.FAIL,
+        ),
+      );
+    }
+    const { userId, password } = JSON.parse(pendingRaw);
+    const result = await pool.query(
+      "UPDATE users SET password = $1 WHERE u_id = $2 RETURNING *",
+      [password, userId],
+    );
+    if (result.rowCount === 0) {
+      return next(appError.create("User not found", 404, httpStatusText.FAIL));
+    }
+    await redis.del(pendingKey);
+
+    if (req.body.unlinkAllDevices) {
+      const unlinked = await pool.query(
+        "DELETE FROM trusted_devices WHERE user_id = $1 RETURNING token_hash",
+        [userId],
+      );
+      if (unlinked.rowCount > 0) {
+        await Promise.all(
+          unlinked.rows.map((device) =>
+            pool.query("INSERT INTO blocked_tokens (token_hash) VALUES ($1)", [
+              device.token_hash,
+            ]),
+          ),
+        );
+      }
+      const isProduction =
+        process.env.NODE_ENV === "production" || Boolean(process.env.VERCEL);
+      const cookieOptions = {
+        httpOnly: true,
+        secure: isProduction,
+        sameSite: isProduction ? "none" : "lax",
+        path: "/",
+      };
+      res.clearCookie("accessToken", cookieOptions);
+      res.clearCookie("refreshToken", cookieOptions);
+      res.clearCookie("trustedToken", cookieOptions);
+      return {
+        message: "Password updated and all devices unlinked",
+        loggedOut: true,
+      };
+    }
+
+    await generateToken(result.rows[0], res);
+    return {
+      message: "Password updated successfully",
+    };
+  },
+  forgotPassword: async (email) => {
+    const resetToken = crypto.randomBytes(32).toString("hex");
+    await redis.set(`reset:password:${email}`, sha256(resetToken), {
+      EX: 10 * 60,
+    });
+    return {
+      message: "OTP verified",
+      resetToken,
     };
   },
 };
@@ -169,7 +254,7 @@ const verify = asyncWrapper(async (req, res, next) => {
   }
 
   await redis.del(key);
-  const returnData = await strategy(email, res, { trustThisDevice, req });
+  const returnData = await strategy(email, res, next, { trustThisDevice, req });
   return res.json({ status: httpStatusText.SUCCESS, ...returnData });
 });
 

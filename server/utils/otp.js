@@ -64,7 +64,14 @@ const otpBodyStrategy = {
   login: (code, { device, ip, time }) =>
     templetes.otpLogin(code, { device, ip, time }),
   register: (code) => templetes.otpRegister(code),
-  unlinkDevice: (code) => templetes.otpRegister(code), //Temporary
+  unlinkDevice: (code, { device, ip, time }) =>
+    templetes.otpUnlinkDevice(code, { device, ip, time }),
+  unlinkAllDevices: (code, { device, ip, time }) =>
+    templetes.otpUnlinkAllDevices(code, { device, ip, time }),
+  changePassword: (code, { device, ip, time }) =>
+    templetes.otpChangePassword(code, { device, ip, time }),
+  forgotPassword: (code, { device, ip, time }) =>
+    templetes.otpForgotPassword(code, { device, ip, time }),
 };
 
 const generateOTP = async (email, purpose, req = null) => {

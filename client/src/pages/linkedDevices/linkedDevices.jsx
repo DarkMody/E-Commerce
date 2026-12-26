@@ -3,8 +3,8 @@ import { useNavigate } from "react-router-dom";
 import Nav from "../../components/nav/nav";
 import Footer from "../../components/footer/footer";
 import Button from "../../components/button/button";
-import Input from "../../components/input/input";
 import Modal from "../../components/modal/modal";
+import OtpForm from "../../components/otpForm/OtpForm";
 import { Skeleton, useDelayedLoading } from "../../components/loading";
 import {
   describeDevice,
@@ -43,20 +43,8 @@ const getUserEmail = () => {
 function RemoveDeviceModal({ device, onClose, onRemoved }) {
   const [step, setStep] = useState("confirm");
   const [removing, setRemoving] = useState(false);
-  const [otp, setOtp] = useState("");
-  const [touched, setTouched] = useState(false);
-  const [resending, setResending] = useState(false);
-  const [cooldown, setCooldown] = useState(0);
   const info = describeDevice(device.user_agent);
   const email = getUserEmail();
-
-  useEffect(() => {
-    if (cooldown <= 0) return;
-    const timer = setInterval(() => {
-      setCooldown((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [cooldown]);
 
   const handleRemove = async () => {
     setRemoving(true);
@@ -69,7 +57,6 @@ function RemoveDeviceModal({ device, onClose, onRemoved }) {
       if (res.ok && data.status === "success") {
         if (data.message === "OTP Required") {
           setStep("otp");
-          setCooldown(60);
           window.toast("success", "Verification code sent to your email");
         } else {
           window.toast(data.status, data.message);
@@ -82,66 +69,6 @@ function RemoveDeviceModal({ device, onClose, onRemoved }) {
       window.toast("error", "Network error. Please try again.");
     } finally {
       setRemoving(false);
-    }
-  };
-
-  const otpInvalid = !/^\d{6}$/.test(otp.trim());
-
-  const handleVerifyOtp = async (e) => {
-    e.preventDefault();
-    if (removing) return;
-    setTouched(true);
-    if (otpInvalid) {
-      window.toast("invalid", "Please enter the 6-digit OTP code");
-      return;
-    }
-
-    setRemoving(true);
-    try {
-      const res = await fetch(`${SERVER_URL}/api/otp/verify`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email,
-          otp: otp.trim(),
-          purpose: "unlinkDevice",
-          d_id: device.id,
-        }),
-      });
-      const data = await res.json();
-      window.toast(data.status, data.message);
-      if (res.ok && data.status === "success") {
-        onRemoved(device);
-      }
-    } catch {
-      window.toast("error", "Network error. Please try again.");
-    } finally {
-      setRemoving(false);
-    }
-  };
-
-  const handleResend = async () => {
-    if (resending || cooldown > 0 || !email) return;
-    setResending(true);
-    try {
-      const res = await fetch(`${SERVER_URL}/api/otp/resend`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, purpose: "unlinkDevice" }),
-      });
-      const data = await res.json();
-      if (data.status === "success") {
-        window.toast("success", data.message || "OTP sent");
-        setCooldown(60);
-      } else {
-        window.toast("error", data.message || "Could not resend OTP");
-      }
-    } catch {
-      window.toast("error", "Network error. Please try again.");
-    } finally {
-      setResending(false);
     }
   };
 
@@ -179,49 +106,24 @@ function RemoveDeviceModal({ device, onClose, onRemoved }) {
       }
     >
       {step === "otp" ? (
-        <form id="unlink-otp-form" onSubmit={handleVerifyOtp} noValidate>
-          <p className="small text-secondary mb-2">
-            Enter the 6-digit code sent to <strong>{email}</strong> to remove{" "}
-            <strong>{info.name}</strong>.
-          </p>
-          <p className="small text-secondary mb-3">
-            Check spam messages if the otp not in inbox.
-          </p>
-          <Input
-            label="OTP Code"
-            type="text"
-            name="otp"
-            placeholder="Enter 6-digit code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={6}
-            value={otp}
-            onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-            onBlur={() => setTouched(true)}
-            error={
-              touched && otpInvalid
-                ? "Enter the 6-digit verification code"
-                : undefined
-            }
-            required
-            disabled={removing}
-          />
-          <div className="d-flex justify-content-between align-items-center mt-2 small text-secondary">
-            <span>Didn&apos;t receive the code?</span>
-            <button
-              type="button"
-              className="btn btn-link btn-sm p-0 text-decoration-none fw-semibold"
-              onClick={handleResend}
-              disabled={resending || cooldown > 0}
-            >
-              {resending
-                ? "Sending..."
-                : cooldown > 0
-                  ? `Resend in ${cooldown}s`
-                  : "Resend OTP"}
-            </button>
-          </div>
-        </form>
+        <OtpForm
+          formId="unlink-otp-form"
+          email={email}
+          purpose="unlinkDevice"
+          extraPayload={{ d_id: device.id }}
+          showSubmitButton={false}
+          onLoadingChange={setRemoving}
+          description={
+            <>
+              Enter the 6-digit code sent to <strong>{email}</strong> to remove{" "}
+              <strong>{info.name}</strong>.
+            </>
+          }
+          onSuccess={(data) => {
+            window.toast(data.status, data.message);
+            onRemoved(device);
+          }}
+        />
       ) : (
         <>
           <p className="mb-2">
@@ -231,6 +133,108 @@ function RemoveDeviceModal({ device, onClose, onRemoved }) {
             {device.is_current
               ? "This is the device you're using right now. You can continue your session, but you'll need an OTP the next time you come to DarkZon."
               : "It will need a new verification code the next time someone signs in from it."}
+          </p>
+        </>
+      )}
+    </Modal>
+  );
+}
+
+/* ---------- Confirm + OTP: unlink ALL devices ---------- */
+function UnlinkAllModal({ onClose, onUnlinkedAll }) {
+  const [step, setStep] = useState("confirm");
+  const [submitting, setSubmitting] = useState(false);
+  const email = getUserEmail();
+
+  const handleRequestUnlinkAll = async () => {
+    setSubmitting(true);
+    try {
+      const res = await fetch(`${SERVER_URL}/api/unlink-all`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      const data = await res.json();
+      if (res.ok && data.status === "success") {
+        if (data.message === "OTP Required") {
+          setStep("otp");
+          window.toast("success", "Verification code sent to your email");
+        } else {
+          window.toast(data.status, data.message);
+          onUnlinkedAll();
+        }
+      } else {
+        window.toast(data.status || "error", data.message);
+      }
+    } catch {
+      window.toast("error", "Network error. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Modal
+      title={step === "otp" ? "Verify OTP" : "Unlink all devices"}
+      onClose={onClose}
+      closeDisabled={submitting}
+      size="sm"
+      footer={
+        step === "otp" ? (
+          <>
+            <Button variant="outline" onClick={onClose} disabled={submitting}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="unlink-all-otp-form"
+              variant="danger"
+              loading={submitting}
+            >
+              Verify &amp; Unlink All
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="outline" onClick={onClose} disabled={submitting}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              onClick={handleRequestUnlinkAll}
+              loading={submitting}
+            >
+              Unlink all devices
+            </Button>
+          </>
+        )
+      }
+    >
+      {step === "otp" ? (
+        <OtpForm
+          formId="unlink-all-otp-form"
+          email={email}
+          purpose="unlinkAllDevices"
+          showSubmitButton={false}
+          onLoadingChange={setSubmitting}
+          description={
+            <>
+              Enter the 6-digit code sent to <strong>{email}</strong> to unlink
+              all devices.
+            </>
+          }
+          onSuccess={(data) => {
+            window.toast(data.status, data.message);
+            onUnlinkedAll();
+          }}
+        />
+      ) : (
+        <>
+          <p className="mb-2">
+            Unlink <strong>all linked devices</strong>?
+          </p>
+          <p className="text-secondary small mb-0">
+            Every trusted device will be removed and you will be logged out of
+            your current session.
           </p>
         </>
       )}
@@ -305,6 +309,7 @@ export default function LinkedDevices() {
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [removing, setRemoving] = useState(null);
+  const [unlinkingAll, setUnlinkingAll] = useState(false);
   const showSkeleton = useDelayedLoading(loading);
 
   useEffect(() => {
@@ -336,6 +341,21 @@ export default function LinkedDevices() {
   const handleRemoved = (device) => {
     setDevices((prev) => prev.filter((d) => d.id !== device.id));
     setRemoving(null);
+  };
+
+  const handleUnlinkedAll = async () => {
+    setUnlinkingAll(false);
+    try {
+      await fetch(`${SERVER_URL}/api/logout`, {
+        method: "POST",
+        credentials: "include",
+      });
+    } catch {
+      // ignore if session cookies were already cleared
+    }
+    localStorage.setItem("userData", JSON.stringify({}));
+    window.loggedIn = false;
+    navigate("/");
   };
 
   let content;
@@ -405,11 +425,25 @@ export default function LinkedDevices() {
             Back to profile
           </Button>
 
-          <h1 className="devices-title mb-2">Linked devices</h1>
-          <p className="text-secondary mb-4">
-            These devices don't need a verification code to sign in. If you
-            don't recognize one, remove it.
-          </p>
+          <div className="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+            <div>
+              <h1 className="devices-title mb-2">Linked devices</h1>
+              <p className="text-secondary mb-0">
+                These devices don&apos;t need a verification code to sign in. If
+                you don&apos;t recognize one, remove it.
+              </p>
+            </div>
+            {!loading && !error && devices.length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="device-remove"
+                onClick={() => setUnlinkingAll(true)}
+              >
+                Unlink all devices
+              </Button>
+            )}
+          </div>
 
           {content}
         </div>
@@ -420,6 +454,13 @@ export default function LinkedDevices() {
           device={removing}
           onClose={() => setRemoving(null)}
           onRemoved={handleRemoved}
+        />
+      )}
+
+      {unlinkingAll && (
+        <UnlinkAllModal
+          onClose={() => setUnlinkingAll(false)}
+          onUnlinkedAll={handleUnlinkedAll}
         />
       )}
       <Footer />

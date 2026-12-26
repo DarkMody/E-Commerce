@@ -161,6 +161,10 @@ function Login() {
           disabled={loading}
         />
 
+        <div className="auth-forgot">
+          <Link to="/forgot-password">Forgot password?</Link>
+        </div>
+
         <Button type="submit" featured fullWidth loading={loading}>
           Login
         </Button>
