@@ -1,0 +1,141 @@
+/* Linked devices page. Colors come from theme.css. */
+
+.devices-page {
+  min-height: 70vh;
+}
+.devices-wrap {
+  max-width: 760px;
+  margin: 0 auto;
+}
+.devices-title {
+  font-family: "boldest", sans-serif;
+  font-size: 2rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+/* ---------- List ---------- */
+.device-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.device-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1rem 1.25rem;
+  align-items: start;
+  padding: 1.25rem;
+  background-color: var(--dz-surface);
+  border: 1px solid var(--dz-border);
+  border-radius: var(--dz-radius-lg);
+  box-shadow: var(--dz-shadow);
+}
+.device-card.is-current {
+  border-color: var(--dz-primary);
+}
+@media (min-width: 640px) {
+  .device-card {
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+  }
+}
+
+.device-card__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  font-size: 1.6rem;
+  color: var(--dz-text);
+  background-color: var(--dz-surface-2);
+  border-radius: 50%;
+}
+.device-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.device-card__name {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+.device-card__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--dz-on-primary);
+  background-color: var(--dz-primary);
+  border-radius: 999px;
+}
+.device-card__meta {
+  margin: 0.15rem 0 0;
+  font-size: 0.85rem;
+  color: var(--dz-muted);
+  word-break: break-all;
+}
+
+/* last active + expires */
+.device-card__times {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem 1.5rem;
+  margin: 0.9rem 0 0;
+}
+.device-card__times dt {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--dz-muted);
+}
+.device-card__times dd {
+  margin: 0.1rem 0 0;
+  font-weight: 700;
+}
+.device-card__times small {
+  display: block;
+  font-weight: 400;
+  font-size: 0.8rem;
+  color: var(--dz-muted);
+}
+.device-card__times .is-soon {
+  color: var(--dz-warning);
+}
+
+/* the info column spans the full width on phones, the button goes below */
+.device-card__info {
+  grid-column: 2;
+  min-width: 0;
+}
+.device-card__action {
+  grid-column: 1 / -1;
+}
+@media (min-width: 640px) {
+  .device-card__action {
+    grid-column: auto;
+  }
+}
+
+/* red outline button */
+.device-remove {
+  --bs-btn-color: var(--dz-danger);
+  --bs-btn-border-color: var(--dz-danger-border);
+  --bs-btn-hover-color: var(--dz-danger);
+  --bs-btn-hover-bg: var(--dz-danger-bg);
+  --bs-btn-hover-border-color: var(--dz-danger);
+  --bs-btn-active-color: var(--dz-danger);
+  --bs-btn-active-bg: var(--dz-danger-bg);
+  --bs-btn-active-border-color: var(--dz-danger);
+  --bs-btn-disabled-color: var(--dz-danger);
+  --bs-btn-disabled-border-color: var(--dz-danger-border);
+}

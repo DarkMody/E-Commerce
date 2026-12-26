@@ -160,6 +160,23 @@
 .auth-switch a:hover {
   color: var(--dz-muted);
 }
+.auth-forgot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -0.4rem;
+}
+.auth-forgot a {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--dz-text);
+  text-decoration: underline;
+  text-decoration-color: var(--dz-accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+.auth-forgot a:hover {
+  color: var(--dz-muted);
+}
 
 /* ---------- Mobile: no brand panel, small brand name on top ---------- */
 @media (max-width: 767px) {

@@ -1,0 +1,55 @@
+/* OTP verification page. Shell & shared form styles live in components/authLayout. */
+
+.otp-hint {
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+  font-size: 0.85rem;
+  color: var(--dz-muted);
+  background-color: var(--dz-surface-2);
+  border: 1px solid var(--dz-border);
+  border-radius: 10px;
+}
+
+.otp-trust {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.9rem;
+  color: var(--dz-text);
+  cursor: pointer;
+  user-select: none;
+}
+
+.otp-trust input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--dz-primary);
+  cursor: pointer;
+}
+
+.otp-resend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+  color: var(--dz-muted);
+}
+
+.otp-resend__btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  color: var(--dz-primary);
+  cursor: pointer;
+}
+
+.otp-resend__btn:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.otp-resend__btn:disabled {
+  color: var(--dz-muted);
+  cursor: not-allowed;
+}

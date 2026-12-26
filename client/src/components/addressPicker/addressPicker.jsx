@@ -26,7 +26,6 @@ function AddressPicker({ onSelect, def }) {
       const data = await res.json();
       setQuery(data.display_name || "");
       onSelect({ lat, lng, formattedAddress: data.display_name });
-      console.log(onSelect);
     } catch {
       onSelect({
         lat,
@@ -37,7 +36,6 @@ function AddressPicker({ onSelect, def }) {
   };
 
   useEffect(() => {
-    console.log(def);
     const start = def ? [def.lat, def.lng] : [30.0131, 31.2089];
     const map = L.map(mapEl.current, { zoomControl: false }).setView(start, 15);
     L.control.zoom({ position: "bottomright" }).addTo(map);

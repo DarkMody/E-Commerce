@@ -33,7 +33,6 @@ function Home() {
     if (data.status !== "success" || !Array.isArray(data.data)) {
       throw new Error(data.message || `Could not load products.`);
     }
-    console.log(data);
     setCategories(data.category);
     return data.data;
   };

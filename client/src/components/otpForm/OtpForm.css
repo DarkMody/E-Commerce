@@ -1,0 +1,18 @@
+.otp-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  font-size: 0.875rem;
+  color: var(--dz-text);
+  cursor: pointer;
+  user-select: none;
+}
+
+.otp-checkbox__input {
+  width: 1.05rem;
+  height: 1.05rem;
+  margin: 0;
+  accent-color: var(--dz-primary);
+  cursor: pointer;
+}

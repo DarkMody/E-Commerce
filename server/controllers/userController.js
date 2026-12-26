@@ -4,6 +4,10 @@ const asyncWrapper = require("../middlewares/asyncWrapper");
 const httpStatusText = require("../utils/httpStatusText");
 const appError = require("../utils/appError");
 const generateToken = require("../utils/generateToken");
+const otpUtils = require("../utils/otp");
+const redis = require("../config/redis");
+const sha256 = require("../utils/sha256");
+const jwt = require("jsonwebtoken");
 const multer = require("multer");
 const {
   memoryStorage,
@@ -32,22 +36,16 @@ const registerUser = asyncWrapper(async (req, res, next) => {
     email,
   ]);
   if (validate.rows.length === 0) {
-    const query =
-      "INSERT INTO users (name,email,password) values($1 ,$2 ,$3) RETURNING *";
     const hashed = await bcrypt.hash(password, 10);
-    const result = await pool.query(query, [name, email, hashed]);
-    const row = result.rows[0];
-    const token = await generateToken(row, res);
-    return res.status(201).json({
+    await redis.set(
+      `pending:register:${email}`,
+      JSON.stringify({ name, email, password: hashed }),
+      { EX: 15 * 60 },
+    );
+    await otpUtils.generateOTP(email, "register", req);
+    return res.status(200).json({
       status: httpStatusText.SUCCESS,
-      data: {
-        id: row.u_id,
-        name: row.name,
-        email: row.email,
-        role: row.role,
-        created_at: row.created_at,
-        image: row.image,
-      },
+      message: "OTP Required",
     });
   }
   const error = appError.create(
@@ -67,17 +65,42 @@ const login = asyncWrapper(async (req, res, next) => {
     const check = await bcrypt.compare(password, validate.rows[0].password);
     if (check) {
       const row = validate.rows[0];
-      const token = await generateToken(row, res);
-      return res.status(201).json({
+      let trustedToken;
+      if (req.cookies?.trustedToken) {
+        trustedToken = jwt.verify(
+          req.cookies?.trustedToken,
+          process.env.JWT_SECRET,
+        );
+      }
+      trustedToken = trustedToken?.token;
+      if (trustedToken) {
+        const trustedDevices = await pool.query(
+          "SELECT * FROM trusted_devices WHERE token_hash = $1 AND user_id = $2 AND expires_at > NOW()",
+          [sha256(trustedToken), row.u_id],
+        );
+        if (trustedDevices.rows.length !== 0) {
+          await pool.query(
+            "UPDATE trusted_devices SET last_used_at = NOW() WHERE token_hash = $1 AND user_id = $2",
+            [sha256(trustedToken), row.u_id],
+          );
+          await generateToken(row, res);
+          return res.status(200).json({
+            status: httpStatusText.SUCCESS,
+            data: {
+              id: row.u_id,
+              name: row.name,
+              email: row.email,
+              role: row.role,
+              created_at: row.created_at,
+              image: row.image,
+            },
+          });
+        }
+      }
+      await otpUtils.generateOTP(email, "login", req);
+      return res.status(200).json({
         status: httpStatusText.SUCCESS,
-        data: {
-          id: row.u_id,
-          name: row.name,
-          email: row.email,
-          role: row.role,
-          created_at: row.created_at,
-          image: row.image,
-        },
+        message: "OTP Required",
       });
     } else {
       const error = appError.create(
@@ -95,6 +118,7 @@ const login = asyncWrapper(async (req, res, next) => {
 const logout = asyncWrapper(async (req, res, next) => {
   res.clearCookie("accessToken", cookieOptions);
   res.clearCookie("refreshToken", cookieOptions);
+  // res.clearCookie("trustedToken", cookieOptions);
   res.json({ status: httpStatusText.SUCCESS, message: "Logged out" });
 });
 
@@ -113,6 +137,7 @@ const deleteUser = asyncWrapper(async (req, res, next) => {
     await pool.query(`DELETE FROM users WHERE u_id = $1`, [req.params.u_id]);
     res.clearCookie("accessToken", cookieOptions);
     res.clearCookie("refreshToken", cookieOptions);
+    res.clearCookie("trustedToken", cookieOptions);
     return res.json({
       status: httpStatusText.SUCCESS,
       message: "Account has been deleted",
@@ -232,15 +257,15 @@ const changePassword = asyncWrapper(async (req, res, next) => {
         return next(error);
       }
       const hashed = await bcrypt.hash(newPassword, 10);
-      const result = await pool.query(
-        `UPDATE users SET password = $1 WHERE u_id = $2 RETURNING *`,
-        [hashed, req.currentUser.id],
+      await redis.set(
+        `pending:password:${user.rows[0].email}`,
+        JSON.stringify({ userId: req.currentUser.id, password: hashed }),
+        { EX: 15 * 60 },
       );
-      const row = result.rows[0];
-      await generateToken(row, res);
+      await otpUtils.generateOTP(user.rows[0].email, "changePassword", req);
       return res.status(200).json({
         status: httpStatusText.SUCCESS,
-        message: "Password updated successfully",
+        message: "OTP Required",
       });
     } else {
       const error = appError.create(
@@ -255,6 +280,56 @@ const changePassword = asyncWrapper(async (req, res, next) => {
   return next(error);
 });
 
+const forgotPassword = asyncWrapper(async (req, res, next) => {
+  const { email } = req.body;
+  const user = await pool.query("SELECT 1 FROM users WHERE email = $1", [email]);
+  if (user.rows.length === 0) {
+    return next(appError.create("Email not found", 404, httpStatusText.FAIL));
+  }
+  await otpUtils.generateOTP(email, "forgotPassword", req);
+  return res.status(200).json({
+    status: httpStatusText.SUCCESS,
+    message: "OTP Required",
+  });
+});
+
+const resetPassword = asyncWrapper(async (req, res, next) => {
+  const { email, resetToken, newPassword } = req.body;
+  if (!resetToken || !newPassword || String(newPassword).length < 5) {
+    return next(
+      appError.create(
+        "Valid reset token and password (min 5 characters) are required",
+        400,
+        httpStatusText.FAIL,
+      ),
+    );
+  }
+  const resetKey = `reset:password:${email}`;
+  const storedHash = await redis.get(resetKey);
+  if (!storedHash || storedHash !== sha256(resetToken)) {
+    return next(
+      appError.create(
+        "Reset session expired or invalid. Please try again.",
+        400,
+        httpStatusText.FAIL,
+      ),
+    );
+  }
+  const hashed = await bcrypt.hash(newPassword, 10);
+  const result = await pool.query(
+    "UPDATE users SET password = $1 WHERE email = $2",
+    [hashed, email],
+  );
+  if (result.rowCount === 0) {
+    return next(appError.create("Email not found", 404, httpStatusText.FAIL));
+  }
+  await redis.del(resetKey);
+  return res.status(200).json({
+    status: httpStatusText.SUCCESS,
+    message: "Password reset successfully",
+  });
+});
+
 module.exports = {
   getUser,
   registerUser,
@@ -263,4 +338,6 @@ module.exports = {
   deleteUser,
   editUser,
   changePassword,
+  forgotPassword,
+  resetPassword,
 };

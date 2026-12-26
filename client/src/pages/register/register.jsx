@@ -145,11 +145,10 @@ function Register() {
       const data = await res.json();
 
       if (data.status === "success") {
-        localStorage.setItem("userData", JSON.stringify(data.data));
-        window.loggedIn = true;
-        window.toast("success", "Account created successfully");
-        await migrateLocalCart();
-        navigate("/");
+        const pending = { email, purpose: "register" };
+        sessionStorage.setItem("otpPending", JSON.stringify(pending));
+        window.toast("success", data.message || "OTP Required");
+        navigate("/otp", { state: pending });
       } else {
         window.toast("error", data.message || "Registration failed");
       }
