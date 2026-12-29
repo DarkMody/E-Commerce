@@ -72,6 +72,7 @@ async function verifyToken(req, res, next) {
   } catch (err) {
     res.clearCookie("accessToken");
     res.clearCookie("refreshToken");
+    res.clearCookie("trustedToken");
     const error = appError.create("Please login", 401, httpStatusText.FAIL);
     return next(error);
   }

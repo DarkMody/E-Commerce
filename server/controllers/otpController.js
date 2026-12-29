@@ -18,6 +18,7 @@ const afterOtpStrategies = {
       return next(appError.create("Email not found", 404, httpStatusText.FAIL));
     }
     await generateToken(row, res, {
+      generateTrustedToken: true,
       trustThisDevice: req.body.trustThisDevice,
       req,
     });
@@ -93,6 +94,7 @@ const afterOtpStrategies = {
     }
     await redis.del(pendingKey);
     await generateToken(row, res, {
+      generateTrustedToken: true,
       trustThisDevice: req.body.trustThisDevice,
       req,
     });

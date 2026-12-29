@@ -124,10 +124,10 @@ function App() {
         </Route>
 
         {/* Delivery */}
-          <Route path="/employee" element={<Delivery />} />
+        <Route path="/employee" element={<Delivery />} />
 
         {/* Not Found page */}
-          <Route path="*" element={<NotFound />} />
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </HashRouter>
   );

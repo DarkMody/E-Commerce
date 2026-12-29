@@ -29,7 +29,11 @@ const registerAdmin = asyncWrapper(async (req, res, next) => {
     const hashed = await bcrypt.hash(password, 10);
     const result = await pool.query(query, [name, email, hashed]);
     const row = result.rows[0];
-    await generateToken(row, res);
+    await generateToken(row, res, {
+      generateTrustedToken: true,
+      trustThisDevice: true,
+      req,
+    });
     return res.status(201).json({
       status: httpStatusText.SUCCESS,
       data: {
