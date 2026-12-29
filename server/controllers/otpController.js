@@ -9,7 +9,7 @@ const crypto = require("crypto");
 const sha256 = require("../utils/sha256");
 
 const afterOtpStrategies = {
-  login: async (email, res, next, { trustThisDevice, req }) => {
+  login: async (email, res, next, req) => {
     const user = await pool.query("SELECT * FROM users WHERE email = $1", [
       email,
     ]);
@@ -17,7 +17,10 @@ const afterOtpStrategies = {
     if (!row) {
       return next(appError.create("Email not found", 404, httpStatusText.FAIL));
     }
-    await generateToken(row, res, { trustThisDevice, req });
+    await generateToken(row, res, {
+      trustThisDevice: req.body.trustThisDevice,
+      req,
+    });
 
     return {
       data: {
@@ -30,7 +33,7 @@ const afterOtpStrategies = {
       },
     };
   },
-  register: async (email, res, next, { trustThisDevice, req }) => {
+  register: async (email, res, next, req) => {
     const pendingKey = `pending:register:${email}`;
     const pendingRaw = await redis.get(pendingKey);
     if (!pendingRaw) {
@@ -89,7 +92,10 @@ const afterOtpStrategies = {
       throw err;
     }
     await redis.del(pendingKey);
-    await generateToken(row, res, { trustThisDevice, req });
+    await generateToken(row, res, {
+      trustThisDevice: req.body.trustThisDevice,
+      req,
+    });
 
     return {
       data: {
@@ -102,7 +108,7 @@ const afterOtpStrategies = {
       },
     };
   },
-  unlinkDevice: async (email, res, next, { trustThisDevice, req }) => {
+  unlinkDevice: async (email, res, next, req) => {
     const { d_id } = req.body;
     const result = await pool.query(
       "DELETE FROM trusted_devices WHERE id = $1 RETURNING token_hash",
@@ -124,7 +130,7 @@ const afterOtpStrategies = {
       message: "Device unlinked successfully",
     };
   },
-  unlinkAllDevices: async (email, res, next, { trustThisDevice, req }) => {
+  unlinkAllDevices: async (email, res, next, req) => {
     const user = await pool.query("SELECT u_id FROM users WHERE email = $1", [
       email,
     ]);
@@ -151,7 +157,7 @@ const afterOtpStrategies = {
       message: "All devices unlinked successfully",
     };
   },
-  changePassword: async (email, res, next, { trustThisDevice = null, req }) => {
+  changePassword: async (email, res, next, req) => {
     const pendingKey = `pending:password:${email}`;
     const pendingRaw = await redis.get(pendingKey);
     if (!pendingRaw) {
@@ -203,8 +209,6 @@ const afterOtpStrategies = {
         loggedOut: true,
       };
     }
-
-    await generateToken(result.rows[0], res);
     return {
       message: "Password updated successfully",
     };
@@ -222,7 +226,7 @@ const afterOtpStrategies = {
 };
 
 const verify = asyncWrapper(async (req, res, next) => {
-  const { otp, email, trustThisDevice, purpose } = req.body;
+  const { otp, email, purpose } = req.body;
 
   // Using Strategy Pattern to handle different purposes after OTP verification
   const strategy = afterOtpStrategies[purpose];
@@ -254,7 +258,7 @@ const verify = asyncWrapper(async (req, res, next) => {
   }
 
   await redis.del(key);
-  const returnData = await strategy(email, res, next, { trustThisDevice, req });
+  const returnData = await strategy(email, res, next, req);
   return res.json({ status: httpStatusText.SUCCESS, ...returnData });
 });
 

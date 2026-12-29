@@ -282,7 +282,9 @@ const changePassword = asyncWrapper(async (req, res, next) => {
 
 const forgotPassword = asyncWrapper(async (req, res, next) => {
   const { email } = req.body;
-  const user = await pool.query("SELECT 1 FROM users WHERE email = $1", [email]);
+  const user = await pool.query("SELECT 1 FROM users WHERE email = $1", [
+    email,
+  ]);
   if (user.rows.length === 0) {
     return next(appError.create("Email not found", 404, httpStatusText.FAIL));
   }
@@ -324,9 +326,34 @@ const resetPassword = asyncWrapper(async (req, res, next) => {
     return next(appError.create("Email not found", 404, httpStatusText.FAIL));
   }
   await redis.del(resetKey);
+
+  // Unlink all devices after password reset
+  const user = await pool.query("SELECT u_id FROM users WHERE email = $1", [
+    email,
+  ]);
+  if (user.rows.length === 0) {
+    return next(appError.create("User not found", 404, httpStatusText.FAIL));
+  }
+  const userId = user.rows[0].u_id;
+  const deletedDevices = await pool.query(
+    "DELETE FROM trusted_devices WHERE user_id = $1 RETURNING *",
+    [userId],
+  );
+  if (deletedDevices.rowCount === 0) {
+    return next(
+      appError.create("No linked devices found", 404, httpStatusText.FAIL),
+    );
+  }
+  const blockAllTokens = deletedDevices.rows.map((device) =>
+    pool.query("INSERT INTO blocked_tokens (token_hash) VALUES ($1)", [
+      device.token_hash,
+    ]),
+  );
+  await Promise.all(blockAllTokens);
+
   return res.status(200).json({
     status: httpStatusText.SUCCESS,
-    message: "Password reset successfully",
+    message: "Password reset successfully and all devices unlinked",
   });
 });
 
